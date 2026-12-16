@@ -7,8 +7,8 @@
                 <img src="/system/themes/flexible/icons/loading.svg" width="20" height="20" alt="" class="color-scheme--light" v-if="this.isDownloading">
                 <img src="/system/themes/flexible/icons/loading--dark.svg" width="20" height="20" alt="" class="color-scheme--dark" v-if="this.isDownloading">
             </button>
-            <radio v-if="fieldType === 'radio'" name="picker" :value="asset.uuid" :checked="asset.selected" :disabled="!asset.downloaded"></radio>
-            <checkbox v-else name="picker[]" :value="asset.uuid" :checked="asset.selected" :disabled="!asset.downloaded"></checkbox>
+            <radio v-if="fieldType === 'radio'" name="picker" :value="pickerValue" :checked="asset.selected" :disabled="!asset.downloaded"></radio>
+            <checkbox v-else name="picker[]" :value="pickerValue" :checked="asset.selected" :disabled="!asset.downloaded"></checkbox>
         </div>
     </li>
 </template>
@@ -45,6 +45,13 @@ export default {
         };
     },
 
+    computed: {
+        // Contao expects the URL-encoded file path as picker value (same as the core file picker)
+        pickerValue() {
+            return this.asset.path ? encodeURIComponent(this.asset.path).replace(/%2F/g, '/') : '';
+        },
+    },
+
     methods: {
         downloadAsset() {
             if (this.asset.downloaded || this.isDownloading) {
@@ -66,6 +73,7 @@ export default {
                 .then((data) => {
                     if ('OK' === data.status) {
                         this.asset.uuid = data.uuid;
+                        this.asset.path = data.path;
                         this.asset.downloaded = true;
                         this.asset.selected = true;
                     } else {

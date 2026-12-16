@@ -78,23 +78,36 @@ class ApiController
         $uuid = $this->assetHandler->downloadAsset($integration, $identifier);
 
         if (null === $uuid) {
-            return new JsonResponse([
-                'status' => 'FAILED',
-                'uuid' => null,
-            ]);
+            return $this->createFailedDownloadResponse();
+        }
+
+        $path = $this->connection->fetchOne('SELECT path FROM tl_files WHERE uuid=?', [StringUtil::uuidToBin($uuid)]);
+
+        if (false === $path) {
+            return $this->createFailedDownloadResponse();
         }
 
         return new JsonResponse([
             'status' => 'OK',
             'uuid' => $uuid,
+            'path' => $path,
+        ]);
+    }
+
+    private function createFailedDownloadResponse(): JsonResponse
+    {
+        return new JsonResponse([
+            'status' => 'FAILED',
+            'uuid' => null,
+            'path' => null,
         ]);
     }
 
     /**
-     * @param array<string, array{uuid: string, dam_asset_hash: string}> $downloaded
-     * @param array<string>                                              $preSelected
+     * @param array<string, array{uuid: string, path: string, dam_asset_hash: string}> $downloaded
+     * @param array<string>                                                            $preSelected
      *
-     * @return array{downloaded: bool, uuid: string, selected: bool}
+     * @return array{downloaded: bool, uuid: string|null, path: string|null, selected: bool}
      */
     private function prepareImage(Asset $asset, array $downloaded, array $preSelected): array
     {
@@ -102,10 +115,12 @@ class ApiController
         $data['selected'] = false;
         $data['downloaded'] = false;
         $data['uuid'] = null;
+        $data['path'] = null;
 
         if (isset($downloaded[$asset->identifier])) {
             $data['downloaded'] = $downloaded[$asset->identifier]['dam_asset_hash'] === $asset->hash;
             $data['uuid'] = $downloaded[$asset->identifier]['uuid'];
+            $data['path'] = $downloaded[$asset->identifier]['path'];
             $data['selected'] = \in_array($data['uuid'], $preSelected, true);
         }
 
@@ -113,7 +128,7 @@ class ApiController
     }
 
     /**
-     * @return array<string, array{uuid: string, dam_asset_hash: string}>
+     * @return array<string, array{uuid: string, path: string, dam_asset_hash: string}>
      */
     private function fetchDownloaded(string $integration, AssetCollection $assets): array
     {
@@ -124,7 +139,7 @@ class ApiController
         }
 
         $stmt = $this->connection->executeQuery(
-            'SELECT uuid,dam_asset_id,dam_asset_hash FROM tl_files WHERE dam_asset_integration=? AND dam_asset_id IN (?)',
+            'SELECT uuid,path,dam_asset_id,dam_asset_hash FROM tl_files WHERE dam_asset_integration=? AND dam_asset_id IN (?)',
             [$integration, $assetIds],
             [ParameterType::STRING, ArrayParameterType::STRING],
         );
@@ -134,6 +149,7 @@ class ApiController
         foreach ($stmt->fetchAllAssociative() as $row) {
             $downloaded[$row['dam_asset_id']] = [
                 'uuid' => StringUtil::binToUuid($row['uuid']),
+                'path' => $row['path'],
                 'dam_asset_hash' => $row['dam_asset_hash'],
             ];
         }
